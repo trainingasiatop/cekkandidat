@@ -265,7 +265,7 @@ textarea.paste:focus{border-color:var(--blue);border-style:solid}
   <!-- PANDUAN -->
   <section id="v-panduan" hidden>
     <div class="grid3">
-      <div class="card"><span class="n">1</span><h4>Isi kebutuhan & salin prompt</h4><p>Tekan "Salin prompt ChatGPT", isi posisi, level (Staff, Supervisor, Manager), pengalaman minimal, domisili, dan preferensi lain. Prompt langsung jadi, salin lalu tempel di ChatGPT dengan pencarian web aktif.</p><div class="demo">Posisi: Sales Supervisor · Level: Supervisor · Min 4 thn · Jabodetabek</div></div>
+      <div class="card"><span class="n">1</span><h4>Isi kebutuhan & salin prompt</h4><p>Tekan "Salin prompt ChatGPT", isi posisi, level (Staff, Supervisor, Manager), lokasi penempatan, kualifikasi, tanggung jawab, pengalaman minimal, domisili, dan preferensi lain. Bisa juga tempel teks lowongan lalu tekan "Isi otomatis". Prompt langsung jadi, salin lalu tempel di ChatGPT dengan pencarian web aktif.</p><div class="demo">Posisi: Sales Supervisor · Level: Supervisor · Min 4 thn · Jabodetabek</div></div>
       <div class="card"><span class="n">2</span><h4>Tempel jawaban ChatGPT</h4><p>Salin seluruh jawaban ChatGPT, tekan "Tempel hasil". Blok kode <b>kandidat-ta</b> dibaca otomatis dan masuk ke daftar sesuai posisinya.</p><div class="demo">```kandidat-ta  [ {"nama": …} ]</div></div>
       <div class="card"><span class="n">3</span><h4>Cek, shortlist, hubungi</h4><p>Buka LinkedIn tiap kandidat, beri catatan, tandai shortlist, lalu pindahkan status di Pipeline. Unduh Excel untuk laporan ke user.</p><div class="demo">✓ 15 kandidat · 4 skor kuat · 3 shortlist</div></div>
     </div>
@@ -298,7 +298,7 @@ let UI={view:'kandidat',tab:'semua',batch:'',q:'',lvl:new Set(),f:new Set(),st:'
 
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.batches&&d.cands)return d;}catch(_){}return{batches:[],cands:[],lastReq:null};}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(_){toast('Gagal menyimpan di browser ini','err');}}
-function toast(t,k){const e=document.createElement('div');e.className='toast'+(k?' '+k:'');e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600);}
+function toast(t,k){$$('.toast').forEach(x=>x.remove());const e=document.createElement('div');e.className='toast'+(k?' '+k:'');e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600);}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const fmtD=d=>new Date(d).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+' '+new Date(d).toTimeString().slice(0,5);
 const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:null;};
@@ -306,7 +306,42 @@ const lvlIdx=l=>{l=String(l||'').toLowerCase();if(l.startsWith('man'))return 2;i
 const norm=s=>String(s||'').toLowerCase();
 
 /* ---------- prompt ---------- */
-const DEF_REQ={posisi:'',level:'Staff',fresh:'Ya',minExp:'',domisili:'',industri:'',skill:'',plus:'',pendidikan:'',hindari:'',n:'15',lain:''};
+const DEF_REQ={posisi:'',penempatan:'',kualifikasi:'',jobdesk:'',level:'Staff',fresh:'Ya',minExp:'',domisili:'',industri:'',skill:'',plus:'',pendidikan:'',hindari:'',n:'15',lain:''};
+const lines=t=>String(t||'').split(/\n+/).map(x=>x.replace(/^\s*(?:[-•*·▪●◦–]|\d+[.)])\s*/,'').trim()).filter(Boolean);
+const bullets=t=>lines(t).map(x=>'- '+x).join('\n');
+function parseJobAd(t){
+  const o={};const L=String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const clean=x=>x.replace(/[:：]/g,'').trim();
+  const isQ=x=>/^(qualifications?|requirements?|kualifikasi|persyaratan|syarat)$/i.test(clean(x));
+  const isR=x=>/^(responsibilit(y|ies)|tanggung\s*jawab|job\s*desc(ription)?s?|jobdesk|deskripsi\s*pekerjaan|tugas)$/i.test(clean(x));
+  const isH=x=>/^(benefits?|fasilitas|how to apply|cara melamar|apply now|apply)$/i.test(clean(x));
+  let mode=null,q=[],r=[],head=[];
+  L.forEach(x=>{if(isQ(x)){mode='q';return;}if(isR(x)){mode='r';return;}if(isH(x)){mode='x';return;}
+    if(mode==='q')q.push(x);else if(mode==='r')r.push(x);else if(!mode)head.push(x);});
+  const bul=/^\s*(?:[-•*·▪●◦–]|\d+[.)])/;
+  const join=a=>{if(!a.some(x=>bul.test(x)))return a;const out=[];a.forEach(x=>{if(bul.test(x)||!out.length)out.push(x);else out[out.length-1]+=' '+x;});return out;};
+  q=join(q);r=join(r);
+  if(q.length)o.kualifikasi=lines(q.join('\n')).join('\n');
+  if(r.length)o.jobdesk=lines(r.join('\n')).join('\n');
+  const hs=head.filter(x=>!/we\s*are|hiring|kami\s*mencari|lowongan|^asiatop$/i.test(x));
+  const pos=hs.find(x=>/supervisor|manager|staff|officer|admin|executive|specialist|salesman|sales|trainee|leader|head|coordinator|analyst|engineer|spv/i.test(x)&&!/office/i.test(x));
+  if(pos)o.posisi=pos.replace(/\s+/g,' ').replace(/\b\w+/g,w=>w.length>2?w[0].toUpperCase()+w.slice(1).toLowerCase():w.toLowerCase());
+  const loc=head.find(x=>/office|jakarta|surabaya|medan|pasuruan|bandung|semarang|\bpik\b|penempatan|lokasi|cabang|branch/i.test(x)&&x!==pos);
+  if(loc)o.penempatan=loc.replace(/^(lokasi|penempatan)\s*[:：]\s*/i,'');
+  const all=L.join(' ');
+  const pl=norm(o.posisi||'');const lv=/manager|head|kepala/.test(pl)?'Manager':/supervisor|spv|leader|coordinator/.test(pl)?'Supervisor':/staff|officer|admin|salesman|executive|specialist|analyst|trainee|engineer/.test(pl)?'Staff':'';
+  if(lv)o.level=lv;
+  const m=all.match(/(?:minimum|min\.?|minimal|at least|sekurang[- ]kurangnya)\s*(\d+(?:[.,]\d)?)\s*(?:\+\s*)?(?:years?|yrs?|tahun|thn)/i)||all.match(/(\d+)\s*\+?\s*(?:years?|tahun)\s*(?:of\s*)?(?:experience|pengalaman)/i);
+  if(m)o.minExp=m[1].replace(',','.');
+  const ed=all.match(/\b(S3|S2|S1|D3|D4|SMA\/SMK|SMA|SMK|Bachelor(?:'s)?\s*Degree|Master(?:'s)?\s*Degree|Diploma)\b[^.;•\n]{0,24}/i);
+  if(ed)o.pendidikan=ed[0].replace(/bachelor(?:'s)?\s*degree/i,'S1').replace(/master(?:'s)?\s*degree/i,'S2').replace(/\s+/g,' ').trim();
+  if(/fresh\s*grad/i.test(all))o.fresh='Ya';
+  return o;
+}
+const PRESET_EXPORT={posisi:'Export Supervisor',level:'Supervisor',penempatan:'Head Office, PIK (Jakarta Utara)',minExp:'2',domisili:'Jakarta Utara/Barat, Jabodetabek',industri:'Ekspor F&B / FMCG, international trade, OEM/private label',pendidikan:'S1 semua jurusan',
+  kualifikasi:"Bachelor's Degree in any major\nMinimum 2 years of experience in Export Sales, International Business, or a related field\nGood command of English, both written and spoken\nKnowledge of export procedures and international trade is an advantage\nStrong communication, negotiation, and coordination skills with a target-oriented mindset",
+  jobdesk:"Manage end-to-end export operations, including order processing, export documentation, and shipment coordination\nBuild and maintain strong relationships with international customers while handling inquiries and customer feedback\nCoordinate with internal departments (R&D, PPIC, Regulatory Affairs, Design, and Production) to support export and OEM/private label projects\nSupport international trade exhibitions and prepare regular reports on sales activities, customer developments, and market opportunities",
+  skill:'export documentation & shipment, negosiasi dengan buyer luar negeri, bahasa Inggris aktif',plus:'pengalaman OEM/private label, pameran dagang internasional',n:'15'};
 function buildPrompt(r){
   const v=(x,ph)=>String(x||'').trim()||ph;
   const fgRule=r.level==='Staff'&&r.fresh!=='Tidak';
@@ -315,6 +350,7 @@ function buildPrompt(r){
 === KEBUTUHAN POSISI ===
 Posisi yang dicari        : ${v(r.posisi,'[isi posisi]')}
 Level                     : ${v(r.level,'[Staff / Supervisor / Manager]')}
+Lokasi penempatan         : ${v(r.penempatan,'-')}
 Minimal pengalaman        : ${v(r.minExp?r.minExp+' tahun':'','bebas')}${r.level==='Staff'?`\nTerima fresh graduate?    : ${v(r.fresh,'Ya')}`:''}
 Domisili / lokasi kerja   : ${v(r.domisili,'bebas')}
 Industri yang diutamakan  : ${v(r.industri,'bebas')}
@@ -324,7 +360,15 @@ Pendidikan minimal        : ${v(r.pendidikan,'bebas')}
 Yang dihindari            : ${v(r.hindari,'-')}
 Jumlah kandidat           : ${v(r.n,'15')}
 Preferensi lain           : ${v(r.lain,'-')}
-========================
+========================${bullets(r.kualifikasi)?`
+
+KUALIFIKASI (dari lowongan resmi):
+${bullets(r.kualifikasi)}`:''}${bullets(r.jobdesk)?`
+
+TANGGUNG JAWAB POSISI:
+${bullets(r.jobdesk)}`:''}${(bullets(r.kualifikasi)||bullets(r.jobdesk))?`
+
+Gunakan kualifikasi dan tanggung jawab di atas sebagai acuan utama: cari kandidat yang pengalamannya sudah menjalankan tanggung jawab tersebut. Isi skill_cocok dan skill_kurang dengan poin kualifikasi/tanggung jawab yang terbukti atau tidak terlihat di profil.`:''}
 
 Patokan level (pakai ini untuk menilai level kandidat SEKARANG):
 - Staff: individual contributor, 0–4 tahun pengalaman. Fresh graduate (lulus ≤1 tahun, belum/baru sedikit pengalaman kerja penuh waktu) TERMASUK di level ini. Untuk fresh graduate, nilai dari magang, organisasi kampus, proyek/skripsi, lomba, sertifikasi, dan kerja part-time.
@@ -476,7 +520,7 @@ function renderK(){
     ['Shortlist',base.filter(x=>!['baru','tidak'].includes(x.c.status)).length,'siap dihubungi','hl']
   ].map(([l,v,s,h])=>`<div class="stat ${h||''}"><div class="l">${l}</div><div class="v">${v}<small>${s}</small></div></div>`).join('');
   const b=S.batches.find(x=>x.id===UI.batch);
-  $('#binfo').innerHTML=b?`<div class="batchinfo"><span><b>${esc(b.req.posisi||b.name)}</b></span><span>Level: <b>${esc(b.req.level||'-')}</b>${b.req.level==='Staff'?' · fresh grad: <b>'+esc(b.req.fresh||'Ya')+'</b>':''}</span><span>Min: <b>${esc(b.req.minExp?b.req.minExp+' thn':'bebas')}</b></span><span>Domisili: <b>${esc(b.req.domisili||'bebas')}</b></span>${b.req.industri?`<span>Industri: <b>${esc(b.req.industri)}</b></span>`:''}</div>`:'';
+  $('#binfo').innerHTML=b?`<div class="batchinfo"><span><b>${esc(b.req.posisi||b.name)}</b></span><span>Level: <b>${esc(b.req.level||'-')}</b>${b.req.level==='Staff'?' · fresh grad: <b>'+esc(b.req.fresh||'Ya')+'</b>':''}</span><span>Min: <b>${esc(b.req.minExp?b.req.minExp+' thn':'bebas')}</b></span><span>Domisili: <b>${esc(b.req.domisili||'bebas')}</b></span>${b.req.penempatan?`<span>Penempatan: <b>${esc(b.req.penempatan)}</b></span>`:''}${b.req.kualifikasi||b.req.jobdesk?`<span><button class="btn sm ghost" style="padding:0;color:var(--yellow-ink);text-decoration:underline" data-req="${b.id}">Lihat kualifikasi & jobdesk</button></span>`:''}${b.req.industri?`<span>Industri: <b>${esc(b.req.industri)}</b></span>`:''}</div>`:'';
   const rows=filtered();
   if(!S.cands.length){$('#list').innerHTML=`<div class="empty"><h4>Belum ada kandidat</h4><p>Isi kebutuhan posisi, salin prompt ke ChatGPT, lalu tempel hasilnya di sini.</p><div class="acts"><button class="btn" data-open="prompt">Salin prompt ChatGPT</button><button class="btn pri" data-open="paste">Tempel hasil</button><button class="btn ghost" id="bDemo">Coba dengan data contoh</button></div></div>`;return;}
   if(!rows.length){$('#list').innerHTML=`<div class="empty"><h4>Tidak ada kandidat yang cocok</h4><p>Coba longgarkan filter atau kata pencarian.</p></div>`;return;}
@@ -499,7 +543,7 @@ function renderK(){
 }
 function renderPos(){
   const bs=batchesSorted();
-  $('#t-posisi').innerHTML=bs.length?`<div class="tbl">${bs.map(b=>{const cs=S.cands.filter(c=>c.batch===b.id);return `<div class="tr" style="grid-template-columns:minmax(0,2fr) minmax(0,1.6fr) 110px auto"><div class="nm"><b>${esc(b.req.posisi||b.name)}</b><span>${esc(b.req.level||'')}${b.req.minExp?' · min '+esc(b.req.minExp)+' thn':''}${b.req.domisili?' · '+esc(b.req.domisili):''}</span><div class="sub">Ditempel ${fmtD(b.created)}</div></div><div class="dom">${esc([b.req.industri,b.req.skill].filter(Boolean).join(' · ')||'—')}</div><div><b style="font-size:18px">${cs.length}</b> <span class="sub">kandidat</span></div><div class="ax"><button class="btn sm" data-bview="${b.id}">Lihat</button><button class="btn sm" data-bprompt="${b.id}">Prompt lagi</button><button class="btn sm danger" data-bdel="${b.id}">Hapus</button></div></div>`;}).join('')}</div>`:`<div class="tbl"><div class="empty"><h4>Belum ada kebutuhan posisi</h4><p>Kebutuhan posisi tersimpan otomatis saat kamu menempel hasil ChatGPT.</p><div class="acts"><button class="btn pri" data-open="prompt">Buat prompt</button></div></div></div>`;
+  $('#t-posisi').innerHTML=bs.length?`<div class="tbl">${bs.map(b=>{const cs=S.cands.filter(c=>c.batch===b.id);return `<div class="tr" style="grid-template-columns:minmax(0,2fr) minmax(0,1.6fr) 110px auto"><div class="nm"><b>${esc(b.req.posisi||b.name)}</b><span>${esc(b.req.level||'')}${b.req.penempatan?' · '+esc(b.req.penempatan):''}${b.req.minExp?' · min '+esc(b.req.minExp)+' thn':''}${b.req.domisili?' · '+esc(b.req.domisili):''}</span><div class="sub">Ditempel ${fmtD(b.created)}</div></div><div class="dom">${esc([b.req.industri,b.req.skill].filter(Boolean).join(' · ')||'—')}</div><div><b style="font-size:18px">${cs.length}</b> <span class="sub">kandidat</span></div><div class="ax"><button class="btn sm" data-bview="${b.id}">Lihat</button><button class="btn sm" data-bprompt="${b.id}">Prompt lagi</button><button class="btn sm danger" data-bdel="${b.id}">Hapus</button></div></div>`;}).join('')}</div>`:`<div class="tbl"><div class="empty"><h4>Belum ada kebutuhan posisi</h4><p>Kebutuhan posisi tersimpan otomatis saat kamu menempel hasil ChatGPT.</p><div class="acts"><button class="btn pri" data-open="prompt">Buat prompt</button></div></div></div>`;
 }
 function renderP(){
   fillBatchSel($('#pBatch'),UI.batch);UI.batch=$('#pBatch').value;
@@ -518,13 +562,17 @@ function openPrompt(pre){
   const fld=(k,l,ph,extra)=>`<div class="fld ${extra||''}"><label>${l}</label><input data-r="${k}" value="${esc(r[k])}" placeholder="${esc(ph)}"></div>`;
   const o=modal(`<div class="mh"><div><h3>Prompt ChatGPT · Cari kandidat</h3><p>Isi kebutuhan posisi, salin prompt, lalu tempel di ChatGPT dengan pencarian web aktif.</p></div><button class="x" data-x>×</button></div>
   <div class="mb"><div class="pg"><div class="fg2">
-    ${fld('posisi','Posisi yang dicari <i>*</i>','contoh: Sales Supervisor Modern Trade','full')}
+    <div class="fld full"><label>Isi cepat dari lowongan <span class="sub" style="font-weight:600">(opsional)</span></label><textarea id="jobAd" rows="3" placeholder="Tempel teks lowongan (judul posisi, lokasi, Qualifications/Kualifikasi, Responsibilities/Tanggung Jawab)…"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm pri" id="jobFill">Isi otomatis</button><button type="button" class="btn sm" id="jobPreset">Pakai lowongan Export Supervisor</button></div></div>
+    ${fld('posisi','Posisi yang dicari <i>*</i>','contoh: Export Supervisor')}
+    ${fld('penempatan','Lokasi penempatan','contoh: Head Office, PIK (Jakarta Utara)')}
     <div class="fld full"><label>Level</label><div class="seg" id="segL">${LEVELS.map(l=>`<button type="button" data-lv="${l}" aria-pressed="${r.level===l}">${l}</button>`).join('')}</div></div>
     <div class="fld" id="fgWrap"><label>Terima fresh graduate?</label><select data-r="fresh">${['Ya','Tidak','Ya, khusus jurusan tertentu'].map(x=>`<option ${r.fresh===x?'selected':''}>${x}</option>`).join('')}</select></div>
     <div class="fld"><label>Minimal pengalaman (tahun)</label><input data-r="minExp" type="number" min="0" step="0.5" value="${esc(r.minExp)}" placeholder="contoh: 4"></div>
     ${fld('domisili','Domisili / lokasi kerja','contoh: Jabodetabek, bersedia ke Surabaya')}
     ${fld('industri','Industri yang diutamakan','contoh: FMCG, distribusi F&B')}
-    <div class="fld full"><label>Skill / kompetensi wajib</label><textarea data-r="skill" rows="2" placeholder="contoh: mengelola tim salesman, key account, target sell-out">${esc(r.skill)}</textarea></div>
+    <div class="fld full"><label>Kualifikasi <span class="sub" style="font-weight:600">(satu poin per baris)</span></label><textarea data-r="kualifikasi" rows="5" placeholder="Bachelor's Degree in any major&#10;Minimum 2 years of experience in Export Sales…">${esc(r.kualifikasi)}</textarea></div>
+    <div class="fld full"><label>Tanggung jawab / jobdesk <span class="sub" style="font-weight:600">(satu poin per baris)</span></label><textarea data-r="jobdesk" rows="5" placeholder="Manage end-to-end export operations…">${esc(r.jobdesk)}</textarea></div>
+    <div class="fld full"><label>Skill / kompetensi wajib <span class="sub" style="font-weight:600">(ringkasan untuk skor)</span></label><textarea data-r="skill" rows="2" placeholder="contoh: mengelola tim salesman, key account, target sell-out">${esc(r.skill)}</textarea></div>
     ${fld('plus','Nilai tambah','contoh: pernah di principal besar, paham DMS','full')}
     ${fld('pendidikan','Pendidikan minimal','contoh: S1 semua jurusan')}
     ${fld('n','Jumlah kandidat','15')}
@@ -537,6 +585,8 @@ function openPrompt(pre){
   $$('#segL button').forEach(b=>b.onclick=()=>{r.level=b.dataset.lv;$$('#segL button').forEach(x=>x.setAttribute('aria-pressed',x===b));upd();});
   $('#pCopy').onclick=async()=>{if(!String(r.posisi).trim()){toast('Isi posisi yang dicari dulu','err');$('#ov [data-r="posisi"]').focus();return;}const t=$('#pBox').textContent;try{await navigator.clipboard.writeText(t);toast('Prompt disalin. Tempel di ChatGPT.');}catch(_){const g=document.createRange();g.selectNodeContents($('#pBox'));getSelection().removeAllRanges();getSelection().addRange(g);toast('Teks sudah dipilih. Tekan Ctrl/Cmd + C.');}};
   $('#pGo').onclick=()=>openPaste();
+  $('#jobFill').onclick=()=>{const t=$('#jobAd').value;if(!t.trim()){toast('Tempel teks lowongan dulu','err');return;}const p=parseJobAd(t);const n=Object.keys(p).length;if(!n){toast('Tidak ada bagian yang terbaca. Isi manual saja.','err');return;}openPrompt(Object.assign({},r,p));toast(n+' kolom terisi dari lowongan. Cek lagi sebelum menyalin.');};
+  $('#jobPreset').onclick=()=>{openPrompt(Object.assign({},DEF_REQ,PRESET_EXPORT));toast('Lowongan Export Supervisor dimuat');};
   upd();
 }
 function openPaste(){
@@ -588,7 +638,7 @@ function openDetail(id){
 /* ---------- export / backup ---------- */
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
 function exportRows(){
-  return S.cands.filter(c=>!UI.batch||c.batch===UI.batch).map(c=>({c,e:evalC(c)})).sort((a,b)=>b.e.s-a.e.s).map(({c,e},i)=>({No:i+1,Posisi:(batchOf(c)||{}).name||'',Nama:c.nama,Jabatan:c.jabatan,Perusahaan:c.perusahaan,Industri:c.industri,Level:c.fresh?'Fresh graduate':c.level,'Total pengalaman (thn)':c.exp,'Pengalaman relevan (thn)':c.rel,'Lama di perusahaan (thn)':c.lama,Domisili:c.domisili,Pendidikan:c.pendidikan,'Skill cocok':c.cocok.join(', '),'Skill kurang':c.kurang.join(', '),'Sinyal terbuka':c.sinyal,'Skor ChatGPT':c.gpt,'Skor akhir':e.s,Label:e.lab[0],'Perlu cek':e.flags.map(f=>f[1]).join(', '),Status:STL[c.status],Catatan:c.note,'Alasan cocok':c.alasan,Risiko:c.risiko,LinkedIn:c.li,Sumber:c.sumber.join(' ')}));
+  return S.cands.filter(c=>!UI.batch||c.batch===UI.batch).map(c=>({c,e:evalC(c)})).sort((a,b)=>b.e.s-a.e.s).map(({c,e},i)=>({No:i+1,Posisi:(batchOf(c)||{}).name||'',Penempatan:((batchOf(c)||{}).req||{}).penempatan||'',Nama:c.nama,Jabatan:c.jabatan,Perusahaan:c.perusahaan,Industri:c.industri,Level:c.fresh?'Fresh graduate':c.level,'Total pengalaman (thn)':c.exp,'Pengalaman relevan (thn)':c.rel,'Lama di perusahaan (thn)':c.lama,Domisili:c.domisili,Pendidikan:c.pendidikan,'Skill cocok':c.cocok.join(', '),'Skill kurang':c.kurang.join(', '),'Sinyal terbuka':c.sinyal,'Skor ChatGPT':c.gpt,'Skor akhir':e.s,Label:e.lab[0],'Perlu cek':e.flags.map(f=>f[1]).join(', '),Status:STL[c.status],Catatan:c.note,'Alasan cocok':c.alasan,Risiko:c.risiko,LinkedIn:c.li,Sumber:c.sumber.join(' ')}));
 }
 function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 async function doExport(){
@@ -626,6 +676,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.bview){UI.batch=t.dataset.bview;UI.tab='semua';return render();}
   if(t.dataset.bprompt){const b=S.batches.find(x=>x.id===t.dataset.bprompt);return openPrompt(b.req);}
   if(t.dataset.bdel){const b=S.batches.find(x=>x.id===t.dataset.bdel);if(confirmInline(t,'Hapus posisi & kandidatnya?')){S.batches=S.batches.filter(x=>x.id!==b.id);S.cands=S.cands.filter(c=>c.batch!==b.id);if(UI.batch===b.id)UI.batch='';save();render();}return;}
+  if(t.dataset.req){const b=S.batches.find(x=>x.id===t.dataset.req);const ul=a=>lines(a).length?'<ul style="margin:6px 0 0;padding-left:18px;line-height:1.6">'+lines(a).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="sub">—</p>';modal(`<div class="mh"><div><h3>${esc(b.req.posisi||b.name)}</h3><p>${esc([b.req.level,b.req.penempatan].filter(Boolean).join(' · '))}</p></div><button class="x" data-x>×</button></div><div class="mb"><b>Kualifikasi</b>${ul(b.req.kualifikasi)}<div style="height:14px"></div><b>Tanggung jawab</b>${ul(b.req.jobdesk)}</div><div class="mf"><button class="btn" data-x>Tutup</button><button class="btn pri" data-bprompt="${b.id}">Buka prompt</button></div>`,'sm');return;}
   if(t.id==='bDemo')return demo();
   if(t.id==='bExport')return doExport();
   if(t.id==='bBackup'){download('Backup Cek Kandidat TA '+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));return;}
